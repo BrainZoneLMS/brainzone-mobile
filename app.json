@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "BrainZone LMS",
+    "slug": "brainzone-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.brainzone.lms"
+    },
+    "android": {
+      "package": "com.brainzone.lms",
+      "adaptiveIcon": {
+        "backgroundColor": "#E5382E"
+      }
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-asset",
+      "expo-video"
+    ]
+  }
+}
