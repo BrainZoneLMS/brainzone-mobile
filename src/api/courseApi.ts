@@ -88,7 +88,19 @@ export const courseApi = {
     const res = await apiClient.get(API_ENDPOINTS.COURSE.PREVIEW_LESSON(courseId, lessonId));
     const data = unwrapApiData<AnyRecord>(res);
     return {
-      streamUrl: resolveMediaUrl(data?.videoUrl || data?.streamingUrl || data?.streamUrl),
+      streamUrl: resolveMediaUrl(
+        data?.playbackUrl ||
+          data?.streamUrl ||
+          data?.streamingUrl ||
+          data?.videoUrl ||
+          data?.youtubeUrl ||
+          data?.hlsUrl ||
+          data?.presignedUrl ||
+          data?.signedUrl ||
+          data?.url ||
+          data?.videoObjectKey,
+        'media',
+      ),
       readingContent: data?.readingContent || data?.contentMarkdown || data?.content,
       durationSeconds: data?.durationSeconds != null ? Number(data.durationSeconds) : undefined,
       videoSourceType: data?.videoSourceType ? String(data.videoSourceType) : undefined,
@@ -136,7 +148,18 @@ export const courseApi = {
 
     return {
       streamUrl: resolveMediaUrl(
-        merged.videoUrl || merged.streamingUrl || merged.playbackUrl || merged.streamUrl || merged.mediaUrl,
+        merged.playbackUrl ||
+          merged.streamUrl ||
+          merged.streamingUrl ||
+          merged.videoUrl ||
+          merged.youtubeUrl ||
+          merged.hlsUrl ||
+          merged.presignedUrl ||
+          merged.signedUrl ||
+          merged.url ||
+          merged.mediaUrl ||
+          merged.videoObjectKey,
+        'media',
       ),
       videoSourceType: merged.videoSourceType ? String(merged.videoSourceType) : undefined,
       durationSeconds:

@@ -78,18 +78,27 @@ export const DashboardScreen: React.FC = () => {
         leftAccessibilityLabel="Trang chủ LMS"
         onLeftPress={() => navigation.navigate('HomeGuest')}
         rightElement={
-          <Pressable
-            onPress={() => setNotifOpen(true)}
-            accessibilityLabel="Thông báo"
-            style={styles.bellBtn}
-          >
-            <AppIcon name="bell" size={19} color={COLORS.ink900} />
-            {unreadCount > 0 ? (
-              <View style={styles.badgeDot}>
-                <Text style={styles.badgeText}>{unreadCount}</Text>
-              </View>
-            ) : null}
-          </Pressable>
+          <View style={styles.topRightActions}>
+            <Pressable
+              onPress={() => setNotifOpen(true)}
+              accessibilityLabel="Thông báo"
+              style={styles.bellBtn}
+            >
+              <AppIcon name="bell" size={19} color={COLORS.ink900} />
+              {unreadCount > 0 ? (
+                <View style={styles.badgeDot}>
+                  <Text style={styles.badgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
+                </View>
+              ) : null}
+            </Pressable>
+            <Pressable
+              onPress={() => navigation.navigate('ProfileTab')}
+              accessibilityLabel="Cài đặt"
+              style={styles.bellBtn}
+            >
+              <AppIcon name="settings" size={19} color={COLORS.ink900} />
+            </Pressable>
+          </View>
         }
       />
 
@@ -232,7 +241,7 @@ export const DashboardScreen: React.FC = () => {
             ) : (
               recentQuizzes.map((quiz, idx) => (
                 <Pressable
-                  key={quiz.id}
+                  key={`${quiz.quizId}-${quiz.id}-${idx}`}
                   onPress={() => navigation.navigate('Quiz', { quizId: quiz.quizId })}
                   style={[
                     styles.quizResultRow,

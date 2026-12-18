@@ -245,7 +245,10 @@ export function mapAttachment(raw: AnyRecord, idx = 0): LessonAttachment {
     fileType: raw?.fileType ? String(raw.fileType) : undefined,
     fileSizeBytes: bytes || undefined,
     fileSizeLabel: [typeExt, sizeLabel].filter(Boolean).join(' · '),
-    downloadUrl: resolveMediaUrl(raw?.downloadUrl || raw?.url || raw?.storagePath || raw?.storageKey),
+    downloadUrl: resolveMediaUrl(
+      raw?.downloadUrl || raw?.url || raw?.storagePath || raw?.storageKey,
+      'media',
+    ),
     storagePath: raw?.storagePath || raw?.storageKey,
   };
 }
@@ -272,7 +275,19 @@ export function mapLesson(raw: AnyRecord): LessonSummary {
         : String(raw?.duration || '15:00'),
     description: raw?.description ? String(raw.description) : raw?.summary ? String(raw.summary) : undefined,
     readingContent: raw?.readingContent || raw?.content ? String(raw.readingContent || raw.content) : undefined,
-    videoUrl: resolveMediaUrl(raw?.videoUrl || raw?.video_url || raw?.mediaUrl || raw?.streamingUrl),
+    videoUrl: resolveMediaUrl(
+      raw?.playbackUrl ||
+        raw?.streamUrl ||
+        raw?.streamingUrl ||
+        raw?.videoUrl ||
+        raw?.video_url ||
+        raw?.youtubeUrl ||
+        raw?.hlsUrl ||
+        raw?.mediaUrl ||
+        raw?.videoObjectKey ||
+        raw?.storageKey,
+      'media',
+    ),
     isFreePreview,
     isLocked: raw?.isLocked !== undefined ? Boolean(raw.isLocked) : !isFreePreview,
     type,
@@ -523,10 +538,11 @@ export function mapReviewSummary(raw: AnyRecord, courseId: string): ReviewSummar
     return { stars, count, percent: pct };
   });
 
+  const avg = Number(raw?.averageRating ?? 0);
   return {
     courseId: String(raw?.courseId || courseId),
-    averageRating: Number(raw?.averageRating ?? 0),
-    totalReviews,
+    averageRating: Number.isFinite(avg) ? avg : 0,
+    totalReviews: Number.isFinite(totalReviews) ? totalReviews : 0,
     breakdown,
   };
 }

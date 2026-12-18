@@ -1,6 +1,10 @@
-import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import {
+  createNavigationContainerRef,
+  DefaultTheme,
+  NavigationContainer,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { QuizListScreen } from '../screens/assessment/QuizListScreen';
@@ -17,6 +21,14 @@ import { StudentTabNavigator } from './StudentTabNavigator';
 import { RootStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
+const GUEST_ACCESSIBLE_ROUTES = new Set([
+  'HomeGuest',
+  'Auth',
+  'CoursesCatalog',
+  'CourseDetail',
+  'UseCases',
+]);
 
 const AppTheme = {
   ...DefaultTheme,
@@ -28,6 +40,22 @@ const AppTheme = {
 
 export const RootNavigator: React.FC = () => {
   const { isAuthenticated, isHydrating } = useAuth();
+  const prevAuthRef = useRef(isAuthenticated);
+
+  useEffect(() => {
+    const wasAuthenticated = prevAuthRef.current;
+    prevAuthRef.current = isAuthenticated;
+
+    if (wasAuthenticated && !isAuthenticated && navigationRef.isReady()) {
+      const currentRoute = navigationRef.getCurrentRoute()?.name;
+      if (currentRoute && !GUEST_ACCESSIBLE_ROUTES.has(currentRoute)) {
+        navigationRef.reset({
+          index: 0,
+          routes: [{ name: 'HomeGuest' }],
+        });
+      }
+    }
+  }, [isAuthenticated]);
 
   if (isHydrating) {
     return (
@@ -38,7 +66,7 @@ export const RootNavigator: React.FC = () => {
   }
 
   return (
-    <NavigationContainer theme={AppTheme}>
+    <NavigationContainer ref={navigationRef} theme={AppTheme}>
       <Stack.Navigator
         initialRouteName={isAuthenticated ? 'StudentTabs' : 'HomeGuest'}
         screenOptions={{ headerShown: false }}

@@ -5,11 +5,13 @@ import { courseApi } from '../../api/courseApi';
 import { extractErrorMessage } from '../../api/mappers';
 import { AppButton } from '../../components/common/AppButton';
 import { AppIcon } from '../../components/common/AppIcon';
+import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { EmptyState } from '../../components/common/EmptyState';
 import { TopBar } from '../../components/common/TopBar';
 import { CourseCard } from '../../components/course/CourseCard';
 import { DrawerRouteTarget, GuestDrawerModal } from '../../components/navigation/GuestDrawerModal';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { RootStackParamList } from '../../navigation/types';
 import { commonStyles } from '../../theme/commonStyles';
 import { COLORS } from '../../theme/tokens';
@@ -19,8 +21,11 @@ import { styles } from './HomeGuestScreen.styles';
 type Props = NativeStackScreenProps<RootStackParamList, 'HomeGuest'>;
 
 export const HomeGuestScreen: React.FC<Props> = ({ navigation }) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, logout } = useAuth();
+  const { showToast } = useToast();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [featuredCourses, setFeaturedCourses] = useState<CourseItem[]>([]);
   const [totalCourses, setTotalCourses] = useState(0);
@@ -69,6 +74,9 @@ export const HomeGuestScreen: React.FC<Props> = ({ navigation }) => {
       case 'Certificates':
         navigation.navigate('StudentTabs', { screen: 'CertificatesTab' });
         return;
+      case 'Settings':
+        navigation.navigate('StudentTabs', { screen: 'ProfileTab' });
+        return;
       case 'QuizList':
         navigation.navigate('QuizList');
         return;
@@ -84,6 +92,23 @@ export const HomeGuestScreen: React.FC<Props> = ({ navigation }) => {
       case 'AuthRegister':
         navigation.navigate('Auth', { initialTab: 'register' });
         return;
+      case 'AuthForgot':
+        navigation.navigate('Auth', { initialTab: 'login', initialSubView: 'forgot' });
+        return;
+      case 'Logout':
+        setTimeout(() => setLogoutModalOpen(true), 160);
+        return;
+    }
+  };
+
+  const handleConfirmLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await logout();
+      setLogoutModalOpen(false);
+      showToast('Đã đăng xuất khỏi tài khoản.');
+    } finally {
+      setLoggingOut(false);
     }
   };
 
@@ -122,6 +147,17 @@ export const HomeGuestScreen: React.FC<Props> = ({ navigation }) => {
         visible={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         onNavigate={handleDrawerNavigate}
+      />
+
+      <ConfirmModal
+        visible={logoutModalOpen}
+        title="Đăng xuất"
+        description="Bạn có chắc muốn đăng xuất khỏi tài khoản LMS hiện tại?"
+        confirmLabel="Đăng xuất"
+        icon="logout"
+        loading={loggingOut}
+        onConfirm={handleConfirmLogout}
+        onCancel={() => setLogoutModalOpen(false)}
       />
 
       <ScrollView

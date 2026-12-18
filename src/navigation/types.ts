@@ -10,7 +10,13 @@ export type StudentTabParamList = {
 
 export type RootStackParamList = {
   HomeGuest: undefined;
-  Auth: { initialTab?: 'login' | 'register' } | undefined;
+  Auth:
+    | {
+        initialTab?: 'login' | 'register';
+        initialSubView?: 'form' | 'forgot';
+        initialEmail?: string;
+      }
+    | undefined;
   CoursesCatalog: { initialCategory?: string; categoryId?: string } | undefined;
   StudentTabs: NavigatorScreenParams<StudentTabParamList> | undefined;
   CourseDetail: { courseId: string };

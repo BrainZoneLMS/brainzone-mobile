@@ -1,8 +1,11 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { UUID_REGEX } from '../../api/client';
+import { courseApi } from '../../api/courseApi';
 import { AppIcon } from '../../components/common/AppIcon';
 import { TopBar } from '../../components/common/TopBar';
+import { useAuth } from '../../context/AuthContext';
 import {
   COMMON_USE_CASES,
   GUEST_USE_CASES,
@@ -18,24 +21,53 @@ import { styles } from './UseCasesScreen.styles';
 type Props = NativeStackScreenProps<RootStackParamList, 'UseCases'>;
 
 export const UseCasesScreen: React.FC<Props> = ({ navigation }) => {
-  const handlePressUseCase = (uc: UseCaseItem) => {
+  const { isAuthenticated } = useAuth();
+
+  const resolveDemoCourseId = async (): Promise<string | undefined> => {
+    try {
+      const page = await courseApi.getCourses({ page: 0, size: 1 });
+      return page.items[0]?.id;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const handlePressUseCase = async (uc: UseCaseItem) => {
     if (!uc.targetRoute || uc.isBackground) return;
     if (uc.targetRoute === 'CourseDetail' && uc.targetParams?.courseId) {
-      navigation.navigate('CourseDetail', { courseId: uc.targetParams.courseId });
+      const cid = UUID_REGEX.test(uc.targetParams.courseId)
+        ? uc.targetParams.courseId
+        : await resolveDemoCourseId();
+      if (cid) navigation.navigate('CourseDetail', { courseId: cid });
+      else navigation.navigate('CoursesCatalog');
     } else if (uc.targetRoute === 'Learning' && uc.targetParams?.courseId) {
-      navigation.navigate('Learning', { courseId: uc.targetParams.courseId });
+      const cid = UUID_REGEX.test(uc.targetParams.courseId)
+        ? uc.targetParams.courseId
+        : await resolveDemoCourseId();
+      if (cid) navigation.navigate('Learning', { courseId: cid });
+      else navigation.navigate('CoursesCatalog');
     } else if (uc.targetRoute === 'Auth') {
       navigation.navigate('Auth', {
         initialTab: (uc.targetParams?.initialTab as 'login' | 'register') ?? 'login',
+        initialSubView: uc.targetParams?.initialSubView as 'form' | 'forgot' | undefined,
       });
     } else if (uc.targetRoute === 'Quiz') {
-      navigation.navigate('Quiz', { quizId: uc.targetParams?.quizId });
+      const qid = uc.targetParams?.quizId;
+      if (qid && UUID_REGEX.test(qid)) {
+        navigation.navigate('Quiz', { quizId: qid });
+      } else if (isAuthenticated) {
+        navigation.navigate('QuizList');
+      } else {
+        navigation.navigate('Auth', { initialTab: 'login' });
+      }
     } else if (uc.targetRoute === 'CoursesCatalog') {
       navigation.navigate('CoursesCatalog');
     } else if (uc.targetRoute === 'StudentTabs') {
-      navigation.navigate('StudentTabs');
+      if (isAuthenticated) navigation.navigate('StudentTabs');
+      else navigation.navigate('Auth', { initialTab: 'login' });
     } else if (uc.targetRoute === 'Notifications') {
-      navigation.navigate('Notifications');
+      if (isAuthenticated) navigation.navigate('Notifications');
+      else navigation.navigate('Auth', { initialTab: 'login' });
     }
   };
 

@@ -53,6 +53,18 @@ export const CoursesScreen: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    if (routeParams?.categoryId) {
+      setCategoryId(routeParams.categoryId);
+      setSearchQuery('');
+      setDebouncedSearch('');
+    } else if (routeParams?.initialCategory) {
+      setCategoryId(undefined);
+      setSearchQuery(routeParams.initialCategory);
+      setDebouncedSearch(routeParams.initialCategory);
+    }
+  }, [routeParams?.categoryId, routeParams?.initialCategory]);
+
+  useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(searchQuery.trim());
     }, 350);
@@ -85,15 +97,20 @@ export const CoursesScreen: React.FC = () => {
         setTotalElements(res.totalElements);
         setIsLastPage(res.isLast);
       } catch (err) {
-        setErrorMsg(extractErrorMessage(err, 'Không thể tải danh sách khóa học.'));
-        if (mode === 'replace') setCourses([]);
+        const msg = extractErrorMessage(err, 'Không thể tải danh sách khóa học.');
+        if (mode === 'replace') {
+          setErrorMsg(msg);
+          setCourses([]);
+        } else {
+          showToast(msg);
+        }
       } finally {
         setLoading(false);
         setLoadingMore(false);
         setRefreshing(false);
       }
     },
-    [debouncedSearch, categoryId, activeFilter],
+    [debouncedSearch, categoryId, activeFilter, showToast],
   );
 
   useEffect(() => {

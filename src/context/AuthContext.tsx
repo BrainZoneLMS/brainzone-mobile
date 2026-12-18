@@ -38,6 +38,23 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+function mergeUserProfile(base: UserProfile | null, incoming: UserProfile): UserProfile {
+  if (!base) return incoming;
+  const hasRealName = incoming.fullName && incoming.fullName !== 'Học viên';
+  return {
+    ...base,
+    ...incoming,
+    id: incoming.id || base.id,
+    userId: incoming.userId || incoming.id || base.userId || base.id,
+    fullName: hasRealName ? incoming.fullName : base.fullName || incoming.fullName,
+    email: incoming.email || base.email,
+    avatarUrl: incoming.avatarUrl || base.avatarUrl,
+    avatarObjectKey: incoming.avatarObjectKey || base.avatarObjectKey,
+    roles: incoming.roles?.length ? incoming.roles : base.roles ?? ['ROLE_STUDENT'],
+    tierLabel: incoming.roles?.length ? incoming.tierLabel : base.tierLabel || incoming.tierLabel,
+  };
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isHydrating, setIsHydrating] = useState(true);
@@ -65,13 +82,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       try {
         const me = await authApi.getMe();
-        const merged: UserProfile = {
-          ...initialUser,
-          ...me,
-          id: me.id || initialUser.id,
-          userId: me.userId || me.id || initialUser.id,
-          roles: me.roles?.length ? me.roles : initialUser.roles,
-        };
+        const merged = mergeUserProfile(initialUser, me);
         await tokenStorage.saveUser(merged);
         setUser(merged);
       } catch {
@@ -87,20 +98,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     (async () => {
+      let storedUser: UserProfile | null = null;
       try {
-        const [storedUser, token] = await Promise.all([
+        const [cachedUser, token] = await Promise.all([
           tokenStorage.getUser(),
           tokenStorage.getAccessToken(),
         ]);
+        storedUser = cachedUser;
         if (token) {
           if (storedUser) setUser(storedUser);
           const me = await authApi.getMe();
-          await tokenStorage.saveUser(me);
-          setUser(me);
+          const merged = mergeUserProfile(storedUser, me);
+          await tokenStorage.saveUser(merged);
+          setUser(merged);
         }
-      } catch {
-        await tokenStorage.clearSession();
-        setUser(null);
+      } catch (err) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (!storedUser || status === 401 || status === 403) {
+          await tokenStorage.clearSession();
+          setUser(null);
+        }
       } finally {
         setIsHydrating(false);
       }
@@ -181,19 +198,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const token = await tokenStorage.getAccessToken();
     if (!token) return null;
     const me = await authApi.getMe();
-    await tokenStorage.saveUser(me);
-    setUser(me);
-    return me;
-  }, []);
+    const merged = mergeUserProfile(user, me);
+    await tokenStorage.saveUser(merged);
+    setUser(merged);
+    return merged;
+  }, [user]);
 
   const updateProfile = useCallback(
     async (payload: UpdateProfilePayload): Promise<UserProfile> => {
       const updated = await authApi.updateMe(payload);
-      const merged: UserProfile = {
-        ...(user ?? updated),
-        ...updated,
-        roles: updated.roles?.length ? updated.roles : user?.roles ?? ['ROLE_STUDENT'],
-      };
+      const merged = mergeUserProfile(user, updated);
       await tokenStorage.saveUser(merged);
       setUser(merged);
       return merged;
@@ -204,11 +218,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const uploadAvatar = useCallback(
     async (file: MobileImageFile): Promise<UserProfile> => {
       const updated = await authApi.uploadAvatar(file);
-      const merged: UserProfile = {
-        ...(user ?? updated),
-        ...updated,
-        roles: updated.roles?.length ? updated.roles : user?.roles ?? ['ROLE_STUDENT'],
-      };
+      const merged = mergeUserProfile(user, updated);
       await tokenStorage.saveUser(merged);
       setUser(merged);
       return merged;

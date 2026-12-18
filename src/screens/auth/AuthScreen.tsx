@@ -41,17 +41,19 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
   const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<AuthTab>(route.params?.initialTab ?? 'login');
-  const [loginSubView, setLoginSubView] = useState<LoginSubView>('form');
+  const [loginSubView, setLoginSubView] = useState<LoginSubView>(
+    route.params?.initialSubView ?? 'form',
+  );
   const [registerSubView, setRegisterSubView] = useState<RegisterSubView>('form');
   const [submitting, setSubmitting] = useState(false);
 
   // Login fields
-  const [loginEmail, setLoginEmail] = useState('');
+  const [loginEmail, setLoginEmail] = useState(route.params?.initialEmail ?? '');
   const [loginPassword, setLoginPassword] = useState('');
   const [mfaOtp, setMfaOtp] = useState('');
 
   // Forgot & Reset fields
-  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotEmail, setForgotEmail] = useState(route.params?.initialEmail ?? '');
   const [forgotOtp, setForgotOtp] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -70,7 +72,15 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
     if (route.params?.initialTab) {
       setActiveTab(route.params.initialTab);
     }
-  }, [route.params?.initialTab]);
+    if (route.params?.initialSubView) {
+      setActiveTab('login');
+      setLoginSubView(route.params.initialSubView);
+    }
+    if (route.params?.initialEmail) {
+      setForgotEmail(route.params.initialEmail);
+      setLoginEmail((prev) => prev || route.params?.initialEmail || '');
+    }
+  }, [route.params?.initialTab, route.params?.initialSubView, route.params?.initialEmail]);
 
   useEffect(() => {
     if (resendSeconds <= 0) return;
@@ -310,7 +320,15 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
                     onChangeText={setLoginPassword}
                   />
                   <View style={styles.forgotRow}>
-                    <Pressable onPress={() => setLoginSubView('forgot')}>
+                    <Pressable
+                      hitSlop={8}
+                      onPress={() => {
+                        if (!forgotEmail.trim() && loginEmail.trim()) {
+                          setForgotEmail(loginEmail.trim());
+                        }
+                        setLoginSubView('forgot');
+                      }}
+                    >
                       <Text style={styles.linkText}>Quên mật khẩu?</Text>
                     </Pressable>
                   </View>
@@ -325,7 +343,14 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
 
                   <View style={styles.switchRow}>
                     <Text style={styles.switchText}>Chưa có tài khoản?</Text>
-                    <Pressable onPress={() => setActiveTab('register')}>
+                    <Pressable
+                      onPress={() => {
+                        setActiveTab('register');
+                        setLoginSubView('form');
+                        setRegisterSubView('form');
+                        setResendSeconds(0);
+                      }}
+                    >
                       <Text style={styles.linkText}>Đăng ký ngay</Text>
                     </Pressable>
                   </View>
@@ -450,7 +475,7 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
 
               {loginSubView === 'resetPassword' ? (
                 <>
-                  <Text style={styles.forgotTitle}>Đặt lại mật khẩu mới</Text>
+                  <Text style={styles.forgotTitle}>Cập nhật mật khẩu mới</Text>
                   <Text style={styles.forgotDesc}>
                     Tạo mật khẩu mới cho tài khoản {forgotEmail.trim()}.
                   </Text>
@@ -469,11 +494,18 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
                     onChangeText={setConfirmNewPassword}
                   />
                   <AppButton
-                    title="Cập nhật mật khẩu"
+                    title="Cập nhật mật khẩu mới"
                     variant="primary"
                     block
                     loading={submitting}
                     onPress={handleResetPasswordSubmit}
+                  />
+                  <AppButton
+                    title="← Quay lại đăng nhập"
+                    variant="ghost"
+                    block
+                    style={styles.backGhostBtn}
+                    onPress={() => setLoginSubView('form')}
                   />
                 </>
               ) : null}
@@ -534,7 +566,14 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
 
                   <View style={styles.switchRow}>
                     <Text style={styles.switchText}>Đã có tài khoản?</Text>
-                    <Pressable onPress={() => setActiveTab('login')}>
+                    <Pressable
+                      onPress={() => {
+                        setActiveTab('login');
+                        setLoginSubView('form');
+                        setRegisterSubView('form');
+                        setResendSeconds(0);
+                      }}
+                    >
                       <Text style={styles.linkText}>Đăng nhập</Text>
                     </Pressable>
                   </View>
