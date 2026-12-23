@@ -1,3 +1,4 @@
+import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
@@ -95,43 +96,47 @@ export const CourseDetailScreen: React.FC<Props> = ({ navigation, route }) => {
     loadCourseDetail();
   }, [loadCourseDetail]);
 
-  useEffect(() => {
-    let active = true;
-    if (!isAuthenticated) {
-      setIsEnrolled(false);
-      setProgressDetail(null);
-      setMyReview(null);
-      return;
-    }
-
-    (async () => {
-      try {
-        const status = await enrollmentApi.getEnrollmentStatus(courseId);
-        if (!active) return;
-        setIsEnrolled(status.isEnrolled);
-
-        if (status.isEnrolled) {
-          const [prog, mine] = await Promise.all([
-            enrollmentApi.getCourseProgress(courseId).catch(() => null),
-            communityApi.getMyReview(courseId, currentUserId).catch(() => null),
-          ]);
-          if (!active) return;
-          if (prog) setProgressDetail(prog);
-          if (mine) {
-            setMyReview(mine);
-            setSelectedStars(mine.rating);
-            setReviewText(mine.comment);
-          }
-        }
-      } catch {
-        // Bỏ qua nếu chưa ghi danh
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      if (!isAuthenticated) {
+        setIsEnrolled(false);
+        setProgressDetail(null);
+        setMyReview(null);
+        return () => {
+          active = false;
+        };
       }
-    })();
 
-    return () => {
-      active = false;
-    };
-  }, [courseId, isAuthenticated, currentUserId]);
+      (async () => {
+        try {
+          const status = await enrollmentApi.getEnrollmentStatus(courseId);
+          if (!active) return;
+          setIsEnrolled(status.isEnrolled);
+
+          if (status.isEnrolled) {
+            const [prog, mine] = await Promise.all([
+              enrollmentApi.getCourseProgress(courseId).catch(() => null),
+              communityApi.getMyReview(courseId, currentUserId).catch(() => null),
+            ]);
+            if (!active) return;
+            if (prog) setProgressDetail(prog);
+            if (mine) {
+              setMyReview(mine);
+              setSelectedStars(mine.rating);
+              setReviewText(mine.comment);
+            }
+          }
+        } catch {
+          // Bỏ qua nếu chưa ghi danh
+        }
+      })();
+
+      return () => {
+        active = false;
+      };
+    }, [courseId, isAuthenticated, currentUserId]),
+  );
 
   const unlockedSet = useMemo(
     () => new Set(progressDetail?.unlockedLessonIds ?? []),
@@ -451,8 +456,8 @@ export const CourseDetailScreen: React.FC<Props> = ({ navigation, route }) => {
                   <Text style={commonStyles.sectionTitle}>Bạn sẽ học được gì?</Text>
                 </View>
                 <View style={styles.goalsList}>
-                  {course.goals.map((goal) => (
-                    <View key={goal} style={styles.goalRow}>
+                  {course.goals.map((goal, idx) => (
+                    <View key={`${idx}-${goal}`} style={styles.goalRow}>
                       <AppIcon name="check" size={17} color={COLORS.green600} />
                       <Text style={styles.goalText}>{goal}</Text>
                     </View>

@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { notificationApi } from '../api/notificationApi';
 import { AppNotification, NotificationCategory } from '../types/notification';
 import { useAuth } from './AuthContext';
@@ -20,6 +20,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [serverUnreadCount, setServerUnreadCount] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const notificationsRef = useRef<AppNotification[]>([]);
+  notificationsRef.current = notifications;
 
   const refreshNotifications = useCallback(
     async (params?: { isRead?: boolean; type?: NotificationCategory | 'ALL' }) => {
@@ -65,17 +67,11 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, [notifications, serverUnreadCount]);
 
   const markAsRead = useCallback(async (id: string) => {
-    let changed = false;
+    const wasUnread = notificationsRef.current.some((item) => item.id === id && !item.isRead);
     setNotifications((prev) =>
-      prev.map((item) => {
-        if (item.id === id && !item.isRead) {
-          changed = true;
-          return { ...item, isRead: true };
-        }
-        return item;
-      }),
+      prev.map((item) => (item.id === id && !item.isRead ? { ...item, isRead: true } : item)),
     );
-    if (changed) {
+    if (wasUnread) {
       setServerUnreadCount((prev) => (prev !== null ? Math.max(0, prev - 1) : null));
     }
     try {
@@ -96,16 +92,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, [refreshNotifications]);
 
   const dismissNotification = useCallback(async (id: string) => {
-    let removedUnread = false;
-    setNotifications((prev) =>
-      prev.filter((item) => {
-        if (item.id === id) {
-          if (!item.isRead) removedUnread = true;
-          return false;
-        }
-        return true;
-      }),
-    );
+    const removedUnread = notificationsRef.current.some((item) => item.id === id && !item.isRead);
+    setNotifications((prev) => prev.filter((item) => item.id !== id));
     if (removedUnread) {
       setServerUnreadCount((prev) => (prev !== null ? Math.max(0, prev - 1) : null));
     }

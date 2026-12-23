@@ -2,9 +2,13 @@ import { StyleSheet } from 'react-native';
 import { COLORS, RADIUS, SPACING } from '../../theme/tokens';
 
 export const styles = StyleSheet.create({
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   bellBtn: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -106,6 +110,8 @@ export const styles = StyleSheet.create({
     paddingBottom: 10,
   },
   quizResultTitle: {
+    flex: 1,
+    marginRight: 10,
     fontSize: 13.5,
     fontWeight: '600',
     color: COLORS.ink900,

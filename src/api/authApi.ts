@@ -189,8 +189,10 @@ export const authApi = {
           headers: { 'Content-Type': contentType },
           body: blob,
         });
-        if (putRes.ok) {
-          avatarUrl = presigned?.avatarUrl || `${ENV.MINIO_PUBLIC_URL}/${ENV.MINIO_BUCKET}/${presigned?.objectKey ?? ''}`;
+        if (putRes.ok && (presigned?.avatarUrl || presigned?.objectKey)) {
+          avatarUrl =
+            presigned?.avatarUrl ||
+            `${ENV.MINIO_PUBLIC_URL}/${ENV.MINIO_BUCKET}/${presigned.objectKey}`;
           objectKey = presigned?.objectKey || '';
         }
       }

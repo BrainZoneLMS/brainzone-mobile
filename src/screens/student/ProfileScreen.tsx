@@ -1,8 +1,13 @@
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import { CommonActions, CompositeNavigationProp, useNavigation } from '@react-navigation/native';
+import {
+  CommonActions,
+  CompositeNavigationProp,
+  useFocusEffect,
+  useNavigation,
+} from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as ImagePicker from 'expo-image-picker';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { enrollmentApi } from '../../api/enrollmentApi';
 import { extractErrorMessage, getInitials } from '../../api/mappers';
@@ -10,6 +15,7 @@ import { Accordion } from '../../components/common/Accordion';
 import { AppButton } from '../../components/common/AppButton';
 import { AppIcon } from '../../components/common/AppIcon';
 import { AppInput } from '../../components/common/AppInput';
+import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { Avatar, Tag } from '../../components/common/Tag';
 import { TopBar } from '../../components/common/TopBar';
 import { useAuth } from '../../context/AuthContext';
@@ -43,6 +49,8 @@ export const ProfileScreen: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [changingPwd, setChangingPwd] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const [enrollments, setEnrollments] = useState<EnrollmentItem[]>([]);
 
@@ -55,20 +63,22 @@ export const ProfileScreen: React.FC = () => {
     }
   }, [user]);
 
-  useEffect(() => {
-    let active = true;
-    if (user) {
-      enrollmentApi
-        .getMyEnrollments({ size: 20 })
-        .then((page) => {
-          if (active) setEnrollments(page.items);
-        })
-        .catch(() => {});
-    }
-    return () => {
-      active = false;
-    };
-  }, [user]);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      if (user) {
+        enrollmentApi
+          .getMyEnrollments({ size: 20 })
+          .then((page) => {
+            if (active) setEnrollments(page.items);
+          })
+          .catch(() => {});
+      }
+      return () => {
+        active = false;
+      };
+    }, [user]),
+  );
 
   const handlePickAvatar = async () => {
     try {
@@ -149,22 +159,31 @@ export const ProfileScreen: React.FC = () => {
   };
 
   const handleLogout = () => {
-    Alert.alert('Đăng xuất', 'Bạn có chắc muốn đăng xuất khỏi LMS?', [
-      { text: 'Hủy', style: 'cancel' },
-      {
-        text: 'Đăng xuất',
-        style: 'destructive',
-        onPress: async () => {
-          await logout();
-          navigation.dispatch(
-            CommonActions.reset({
-              index: 0,
-              routes: [{ name: 'HomeGuest' }],
-            }),
-          );
-        },
-      },
-    ]);
+    setLogoutModalOpen(true);
+  };
+
+  const handleConfirmLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await logout();
+      setLogoutModalOpen(false);
+      navigation.dispatch(
+        CommonActions.reset({
+          index: 0,
+          routes: [{ name: 'HomeGuest' }],
+        }),
+      );
+    } finally {
+      setLoggingOut(false);
+    }
+  };
+
+  const handleForgotPassword = () => {
+    navigation.navigate('Auth', {
+      initialTab: 'login',
+      initialSubView: 'forgot',
+      initialEmail: user?.email,
+    });
   };
 
   const displayName = fullName.trim() || user?.fullName || 'Học viên';
@@ -172,10 +191,30 @@ export const ProfileScreen: React.FC = () => {
   return (
     <View style={commonStyles.screen}>
       <TopBar
-        title="Hồ sơ cá nhân"
+        title="Cài đặt & Hồ sơ"
         leftIcon="back"
         leftAccessibilityLabel="Quay lại"
         onLeftPress={() => navigation.navigate('DashboardTab')}
+        rightElement={
+          <Pressable
+            onPress={handleLogout}
+            accessibilityLabel="Đăng xuất"
+            style={styles.topLogoutBtn}
+          >
+            <AppIcon name="logout" size={19} color={COLORS.red500} />
+          </Pressable>
+        }
+      />
+
+      <ConfirmModal
+        visible={logoutModalOpen}
+        title="Đăng xuất"
+        description="Bạn có chắc muốn đăng xuất khỏi LMS?"
+        confirmLabel="Đăng xuất"
+        icon="logout"
+        loading={loggingOut}
+        onConfirm={handleConfirmLogout}
+        onCancel={() => setLogoutModalOpen(false)}
       />
 
       <ScrollView
@@ -206,51 +245,10 @@ export const ProfileScreen: React.FC = () => {
         </View>
 
         <View style={commonStyles.sectionCompactTop}>
-          <View style={[commonStyles.card, commonStyles.cardPad]}>
-            <View style={[commonStyles.sectionHeaderRow, { marginBottom: 14 }]}>
-              <Text style={commonStyles.sectionTitle}>Thông tin tài khoản</Text>
-            </View>
-            <AppInput label="Họ và tên" value={fullName} onChangeText={setFullName} />
-            <AppInput
-              label="Tên hiển thị (Username)"
-              autoCapitalize="none"
-              value={userName}
-              onChangeText={setUserName}
-            />
-            <AppInput
-              label="Email"
-              editable={false}
-              value={user?.email ?? ''}
-            />
-            <AppInput
-              label="Số điện thoại"
-              keyboardType="phone-pad"
-              value={phoneNumber}
-              onChangeText={setPhoneNumber}
-            />
-            <AppInput
-              label="Giới thiệu bản thân"
-              multiline
-              placeholder="Mô tả ngắn về mục tiêu học tập..."
-              value={bio}
-              onChangeText={setBio}
-              containerStyle={{ marginBottom: 18 }}
-            />
-            <AppButton
-              title="Lưu thay đổi"
-              variant="primary"
-              block
-              loading={savingProfile}
-              onPress={handleSaveProfile}
-            />
-          </View>
-        </View>
-
-        <View style={commonStyles.sectionCompactTop}>
           <View style={[commonStyles.card, styles.menuCard]}>
             <Accordion
               variant="simpleRow"
-              title="Đổi mật khẩu"
+              title="Cập nhật mật khẩu mới"
               open={passwordOpen}
               onToggle={setPasswordOpen}
               leadingIcon={
@@ -262,24 +260,32 @@ export const ProfileScreen: React.FC = () => {
               <AppInput
                 label="Mật khẩu hiện tại"
                 isPassword
+                placeholder="Nhập mật khẩu hiện tại"
                 value={currentPassword}
                 onChangeText={setCurrentPassword}
               />
               <AppInput
                 label="Mật khẩu mới"
                 isPassword
+                placeholder="Tối thiểu 8 ký tự"
                 value={newPassword}
                 onChangeText={setNewPassword}
               />
               <AppInput
                 label="Xác nhận mật khẩu mới"
                 isPassword
+                placeholder="Nhập lại mật khẩu mới"
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
-                containerStyle={{ marginBottom: 16 }}
+                containerStyle={{ marginBottom: 10 }}
               />
+              <View style={styles.forgotLinkRow}>
+                <Pressable onPress={handleForgotPassword} hitSlop={8}>
+                  <Text style={styles.forgotLinkText}>Quên mật khẩu?</Text>
+                </Pressable>
+              </View>
               <AppButton
-                title="Cập nhật mật khẩu"
+                title="Cập nhật mật khẩu mới"
                 size="sm"
                 variant="primary"
                 block
@@ -345,6 +351,47 @@ export const ProfileScreen: React.FC = () => {
                 Đăng xuất
               </Text>
             </Pressable>
+          </View>
+        </View>
+
+        <View style={commonStyles.sectionCompactTop}>
+          <View style={[commonStyles.card, commonStyles.cardPad]}>
+            <View style={[commonStyles.sectionHeaderRow, { marginBottom: 14 }]}>
+              <Text style={commonStyles.sectionTitle}>Thông tin tài khoản</Text>
+            </View>
+            <AppInput label="Họ và tên" value={fullName} onChangeText={setFullName} />
+            <AppInput
+              label="Tên hiển thị (Username)"
+              autoCapitalize="none"
+              value={userName}
+              onChangeText={setUserName}
+            />
+            <AppInput
+              label="Email"
+              editable={false}
+              value={user?.email ?? ''}
+            />
+            <AppInput
+              label="Số điện thoại"
+              keyboardType="phone-pad"
+              value={phoneNumber}
+              onChangeText={setPhoneNumber}
+            />
+            <AppInput
+              label="Giới thiệu bản thân"
+              multiline
+              placeholder="Mô tả ngắn về mục tiêu học tập..."
+              value={bio}
+              onChangeText={setBio}
+              containerStyle={{ marginBottom: 18 }}
+            />
+            <AppButton
+              title="Lưu thay đổi"
+              variant="primary"
+              block
+              loading={savingProfile}
+              onPress={handleSaveProfile}
+            />
           </View>
         </View>
       </ScrollView>

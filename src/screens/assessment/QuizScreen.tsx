@@ -137,11 +137,11 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
           const detail = await assessmentApi.getAttemptDetail(attemptId).catch(() => null);
           if (detail) res = detail;
         }
+        if (resolvedQuizId) {
+          await loadOverviewAndHistory(resolvedQuizId).catch(() => {});
+        }
         setResult(res);
         setStage('result');
-        if (resolvedQuizId) {
-          loadOverviewAndHistory(resolvedQuizId).catch(() => {});
-        }
       } catch (err) {
         Alert.alert('Lỗi nộp bài', extractErrorMessage(err));
       } finally {
@@ -201,7 +201,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
       setQuestions(startRes.questions);
       setSelectedMap({});
       setCurrentIndex(0);
-      setSecondsLeft(startRes.remainingSeconds || startRes.durationMinutes * 60);
+      setSecondsLeft(startRes.remainingSeconds ?? startRes.durationMinutes * 60);
       setResult(null);
       setStage('taking');
     } catch (err) {
@@ -342,7 +342,10 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
                 variant="primary"
                 block
                 loading={starting}
-                disabled={!overview.canStart && !overview.activeAttemptId && overview.remainingRetakes <= 0}
+                disabled={
+                  (!overview.canStart || overview.remainingRetakes <= 0) &&
+                  !overview.activeAttemptId
+                }
                 onPress={handleStartExam}
               />
             </View>
@@ -514,7 +517,7 @@ export const QuizScreen: React.FC<Props> = ({ navigation, route }) => {
                   navigation.navigate('StudentTabs', { screen: 'DashboardTab' })
                 }
               />
-              {overview.remainingRetakes > 0 ? (
+              {overview.canStart && overview.remainingRetakes > 0 ? (
                 <AppButton
                   title="Làm lại Quiz"
                   variant="ghost"
