@@ -627,12 +627,13 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
     };
   }, [player, currentLesson, markLessonCompleted]);
 
-  // Heartbeat 10s khi đang phát ở foreground
+  // Heartbeat 10s khi đang phát ở foreground (bao gồm cả video YouTube WebView)
   useEffect(() => {
     if (
       !isOnline ||
       !isAppActive ||
-      !isPlaying ||
+      streamConflict ||
+      (!isPlaying && !youtubeEmbedUrl) ||
       !currentLesson ||
       !sessionId ||
       !deviceId ||
@@ -691,7 +692,9 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
   }, [
     isOnline,
     isAppActive,
+    streamConflict,
     isPlaying,
+    youtubeEmbedUrl,
     currentLesson,
     sessionId,
     deviceId,
