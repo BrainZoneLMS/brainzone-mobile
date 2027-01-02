@@ -188,3 +188,47 @@ test('TC-09.4: Cross-Platform API Contract — Mobile Endpoints (Filter + Review
   assert.equal(reviewsRes.status, 200, 'Mobile GET /reviews phải trả 200');
   assert.equal(ancRes.status, 200, 'Mobile GET /announcements phải trả 200');
 });
+
+test('TC-09.5: Mobile Contract — Public Stats thật, Reading Content thật & Zero Mock Course', async () => {
+  // 1. Kiểm tra /api/v1/courses/public-stats trả số liệu thật
+  const statsRes = await fetch(`${GATEWAY_URL}/api/v1/courses/public-stats`);
+  assert.equal(statsRes.status, 200, 'GET /api/v1/courses/public-stats phải trả 200');
+  const statsJson = await statsRes.json();
+  const stats = statsJson?.data || statsJson;
+  assert.ok(Number(stats.publishedCourses || 0) >= 5, `publishedCourses phải >= 5, thực tế: ${stats.publishedCourses}`);
+  assert.ok(Number(stats.totalLessons || 0) >= 10, `totalLessons phải >= 10, thực tế: ${stats.totalLessons}`);
+
+  // 2. Xác nhận 0 khóa mang tên "Mock Course" & kiểm chứng bài READING trả readingContent thật
+  const coursesRes = await fetch(`${GATEWAY_URL}/api/v1/courses?page=0&size=20`);
+  const coursesJson = await coursesRes.json();
+  const pageData = coursesJson?.data || coursesJson;
+  const courses = pageData?.content || [];
+  assert.ok(courses.length >= 5, `Cần >= 5 khóa PUBLISHED, thực tế: ${courses.length}`);
+  let verifiedReading = false;
+
+  for (const c of courses) {
+    assert.ok(!/Mock Course/i.test(c.title || ''), `Phát hiện Mock Course trong danh sách public: ${c.title}`);
+    if (!verifiedReading) {
+      const detailRes = await fetch(`${GATEWAY_URL}/api/v1/courses/${c.id}`);
+      const detailJson = await detailRes.json();
+      const detail = detailJson?.data || detailJson || {};
+      const readingLesson = (detail.chapters || [])
+        .flatMap((ch) => ch.lessons || [])
+        .find((l) => String(l.lessonType || l.type || '').toUpperCase() === 'READING' && Boolean(l.isFreePreview || l.freePreview));
+      if (readingLesson) {
+        const contentRes = await fetch(
+          `${GATEWAY_URL}/api/v1/courses/${c.id}/lessons/${readingLesson.id || readingLesson.lessonId}/content`
+        );
+        assert.equal(contentRes.status, 200, 'GET /lessons/{id}/content cho bài READING preview phải trả 200');
+        const contentJson = await contentRes.json();
+        const contentData = contentJson?.data || contentJson || {};
+        assert.ok(
+          String(contentData.readingContent || '').trim().length > 20,
+          'readingContent của bài READING thật phải có nội dung (> 20 ký tự)'
+        );
+        verifiedReading = true;
+      }
+    }
+  }
+  assert.ok(verifiedReading, 'Phải kiểm chứng được ít nhất 1 bài READING có readingContent thật');
+});
