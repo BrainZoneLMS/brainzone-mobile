@@ -7,7 +7,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:e2e:contract": "node --test e2e/mobile-media-contract.spec.mjs"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.1.0",

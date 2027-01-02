@@ -113,7 +113,7 @@ export const HomeGuestScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   return (
-    <View style={commonStyles.screen}>
+    <View testID="home-guest-screen" style={commonStyles.screen}>
       <TopBar
         plain
         leftIcon="menu"

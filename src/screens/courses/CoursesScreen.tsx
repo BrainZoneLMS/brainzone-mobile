@@ -126,7 +126,7 @@ export const CoursesScreen: React.FC = () => {
   };
 
   return (
-    <View style={commonStyles.screen}>
+    <View testID="courses-screen" style={commonStyles.screen}>
       <TopBar
         title="Khoá học"
         leftIcon={navigation.canGoBack() ? 'back' : undefined}
@@ -181,6 +181,7 @@ export const CoursesScreen: React.FC = () => {
               return (
                 <Pressable
                   key={chip.key}
+                  testID={`filter-chip-${chip.key}`}
                   onPress={() => setActiveFilter(chip.key)}
                   style={[styles.chip, isActive && styles.chipActive]}
                 >

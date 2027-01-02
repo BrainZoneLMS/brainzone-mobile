@@ -324,6 +324,7 @@ export const CourseDetailScreen: React.FC<Props> = ({ navigation, route }) => {
           return (
             <Pressable
               key={lesson.id}
+              testID={`lesson-row-${lesson.id}`}
               onPress={() => handleLessonPress(lesson, locked)}
               style={styles.lessonRow}
             >
