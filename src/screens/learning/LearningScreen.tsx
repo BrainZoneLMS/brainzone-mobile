@@ -1,6 +1,6 @@
 import NetInfo from '@react-native-community/netinfo';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer, VideoSource, VideoView } from 'expo-video';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WebView } from 'react-native-webview';
+import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { communityApi } from '../../api/communityApi';
 import { courseApi } from '../../api/courseApi';
 import { enrollmentApi } from '../../api/enrollmentApi';
@@ -21,16 +21,17 @@ import { extractErrorMessage, formatDurationSeconds } from '../../api/mappers';
 import { AppButton } from '../../components/common/AppButton';
 import { AppIcon } from '../../components/common/AppIcon';
 import { AppInput } from '../../components/common/AppInput';
-import { CourseThumb } from '../../components/common/CourseThumb';
 import { EmptyState } from '../../components/common/EmptyState';
 import { UnderlineTabBar } from '../../components/common/SegmentedTabs';
-import { Avatar, ProgressBar, Tag } from '../../components/common/Tag';
+import { Avatar, Tag } from '../../components/common/Tag';
 import { TopBar } from '../../components/common/TopBar';
+import { ENV } from '../../config/env';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { RootStackParamList } from '../../navigation/types';
 import { deviceStorage } from '../../storage/deviceStorage';
 import { offlineQueueStorage } from '../../storage/offlineQueueStorage';
+import { tokenStorage } from '../../storage/tokenStorage';
 import { commonStyles } from '../../theme/commonStyles';
 import { COLORS } from '../../theme/tokens';
 import { QaThread } from '../../types/community';
@@ -41,13 +42,115 @@ import { styles } from './LearningScreen.styles';
 type Props = NativeStackScreenProps<RootStackParamList, 'Learning'>;
 type LearningTab = 'materials' | 'notes' | 'qa' | 'announcements';
 
-function getYoutubeEmbedUrl(rawUrl?: string | null): string | null {
+function extractYoutubeVideoId(rawUrl?: string | null): string | null {
   if (!rawUrl) return null;
   const match = rawUrl.match(
-    /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/,
+    /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/,
   );
-  if (!match?.[1]) return null;
-  return `https://www.youtube-nocookie.com/embed/${match[1]}?playsinline=1&rel=0&modestbranding=1`;
+  return match?.[1] ?? null;
+}
+
+const YOUTUBE_EMBED_ORIGIN = 'https://com.brainzone.lms';
+
+function buildYoutubeEmbedHtml(videoId: string): string {
+  const origin = YOUTUBE_EMBED_ORIGIN;
+  const embedSrc = `https://www.youtube.com/embed/${videoId}?playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin=${encodeURIComponent(origin)}`;
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; background: #000; overflow: hidden; }
+    iframe { width: 100%; height: 100%; border: 0; display: block; }
+  </style>
+</head>
+<body>
+  <iframe
+    id="yt-iframe"
+    src="${embedSrc}"
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+    allowfullscreen
+    referrerpolicy="strict-origin-when-cross-origin"
+  ></iframe>
+  <script>
+    (function() {
+      var ytPlayer = null;
+      var tickTimer = null;
+      function post(data) {
+        try {
+          if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+            window.ReactNativeWebView.postMessage(JSON.stringify(data));
+          }
+        } catch (e) {}
+      }
+      function stopTicker() {
+        if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+      }
+      function startTicker() {
+        stopTicker();
+        tickTimer = setInterval(function() {
+          if (!ytPlayer || typeof ytPlayer.getCurrentTime !== 'function') return;
+          post({
+            type: 'yt_time',
+            currentTime: ytPlayer.getCurrentTime() || 0,
+            duration: (typeof ytPlayer.getDuration === 'function' ? ytPlayer.getDuration() : 0) || 0
+          });
+        }, 1000);
+      }
+      window.__bzSeekTo = function(sec) {
+        try {
+          if (ytPlayer && typeof ytPlayer.seekTo === 'function') {
+            ytPlayer.seekTo(sec, true);
+            if (typeof ytPlayer.playVideo === 'function') ytPlayer.playVideo();
+          }
+        } catch (e) {}
+      };
+      window.__bzPause = function() {
+        try {
+          if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') {
+            ytPlayer.pauseVideo();
+          }
+        } catch (e) {}
+      };
+      window.onYouTubeIframeAPIReady = function() {
+        try {
+          ytPlayer = new YT.Player('yt-iframe', {
+            events: {
+              onReady: function(ev) {
+                var dur = ev && ev.target && typeof ev.target.getDuration === 'function' ? ev.target.getDuration() : 0;
+                post({ type: 'yt_ready', duration: dur || 0 });
+              },
+              onStateChange: function(ev) {
+                var state = ev ? ev.data : -1;
+                var playing = state === 1;
+                var dur = ytPlayer && typeof ytPlayer.getDuration === 'function' ? ytPlayer.getDuration() : 0;
+                post({ type: 'yt_state', isPlaying: playing, duration: dur || 0 });
+                if (playing) {
+                  startTicker();
+                } else {
+                  stopTicker();
+                  if (ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
+                    post({
+                      type: 'yt_time',
+                      currentTime: ytPlayer.getCurrentTime() || 0,
+                      duration: dur || 0
+                    });
+                  }
+                }
+              },
+              onError: function(ev) {
+                post({ type: 'yt_error', code: ev ? ev.data : 0 });
+              }
+            }
+          });
+        } catch (e) {}
+      };
+    })();
+  </script>
+  <script src="https://www.youtube.com/iframe_api" async></script>
+</body>
+</html>`;
 }
 
 export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
@@ -63,12 +166,20 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
   const [progressDetail, setProgressDetail] = useState<CourseProgressDetail | null>(null);
   const [activeLessonId, setActiveLessonId] = useState<string | undefined>(route.params.lessonId);
   const [loadingCourse, setLoadingCourse] = useState(true);
+  const [courseError, setCourseError] = useState<string | null>(null);
+  const [courseRetryNonce, setCourseRetryNonce] = useState(0);
 
   const [deviceId, setDeviceId] = useState<string>('');
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [tokenLoaded, setTokenLoaded] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [isAppActive, setIsAppActive] = useState(true);
 
   const [streamUrl, setStreamUrl] = useState<string | undefined>(undefined);
+  const [videoLoading, setVideoLoading] = useState(false);
+  const [videoBuffering, setVideoBuffering] = useState(false);
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const [videoRetryNonce, setVideoRetryNonce] = useState(0);
   const [attachments, setAttachments] = useState<LessonAttachment[]>([]);
   const [readingContent, setReadingContent] = useState<string | undefined>(undefined);
   const [lessonDescription, setLessonDescription] = useState<string | undefined>(undefined);
@@ -80,8 +191,14 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [durationSeconds, setDurationSeconds] = useState(0);
+  const activeLessonIdRef = useRef(activeLessonId);
+  activeLessonIdRef.current = activeLessonId;
+  const currentLessonTypeRef = useRef<'VIDEO' | 'READING'>('VIDEO');
   const currentTimeRef = useRef(0);
   const durationRef = useRef(0);
+  const streamUrlRef = useRef<string | undefined>(undefined);
+  streamUrlRef.current = streamUrl;
+  const youtubeWebViewRef = useRef<WebView | null>(null);
   const completedSentRef = useRef<Set<string>>(new Set());
 
   const [activeTab, setActiveTab] = useState<LearningTab>('materials');
@@ -93,15 +210,30 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
   const [replyInput, setReplyInput] = useState('');
   const [announcements, setAnnouncements] = useState<CourseAnnouncement[]>([]);
 
-  const youtubeEmbedUrl = useMemo(() => getYoutubeEmbedUrl(streamUrl), [streamUrl]);
-  const nativeVideoSource = useMemo(
-    () => (streamUrl && !youtubeEmbedUrl ? streamUrl : null),
-    [streamUrl, youtubeEmbedUrl],
+  const youtubeVideoId = useMemo(() => extractYoutubeVideoId(streamUrl), [streamUrl]);
+  const youtubeEmbedHtml = useMemo(
+    () => (youtubeVideoId ? buildYoutubeEmbedHtml(youtubeVideoId) : null),
+    [youtubeVideoId],
   );
+  const nativeVideoSource = useMemo<VideoSource>(() => {
+    if (!streamUrl || youtubeVideoId || !tokenLoaded) return null;
+    if (accessToken && streamUrl.startsWith(ENV.API_GATEWAY_URL)) {
+      return { uri: streamUrl, headers: { Authorization: `Bearer ${accessToken}` } };
+    }
+    return { uri: streamUrl };
+  }, [accessToken, streamUrl, tokenLoaded, youtubeVideoId]);
 
-  const player = useVideoPlayer(nativeVideoSource, (p) => {
+  const player = useVideoPlayer(null, (p) => {
     p.timeUpdateEventInterval = 1;
   });
+
+  useEffect(() => {
+    try {
+      player.replace(nativeVideoSource);
+    } catch {
+      // Bỏ qua nếu player đang giải phóng
+    }
+  }, [player, nativeVideoSource]);
 
   useEffect(() => {
     currentTimeRef.current = currentTime;
@@ -111,9 +243,19 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
     durationRef.current = durationSeconds;
   }, [durationSeconds]);
 
-  // Theo dõi deviceId + local notes
+  // Theo dõi deviceId + token + local notes + sync route.params.lessonId
+  useEffect(() => {
+    if (route.params.lessonId) {
+      setActiveLessonId(route.params.lessonId);
+    }
+  }, [route.params.lessonId]);
+
   useEffect(() => {
     deviceStorage.getOrCreateDeviceId().then(setDeviceId);
+    tokenStorage
+      .getAccessToken()
+      .then(setAccessToken)
+      .finally(() => setTokenLoaded(true));
     offlineQueueStorage.getCourseNote(courseId).then((saved) => {
       if (saved) setNotes(saved);
     });
@@ -153,10 +295,19 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
         } catch {
           // Bỏ qua nếu player chưa mount
         }
-        if (activeLessonId && isAuthenticated && !isPreviewMode) {
+        try {
+          youtubeWebViewRef.current?.injectJavaScript(
+            'window.__bzPause && window.__bzPause(); true;',
+          );
+        } catch {
+          // ignore
+        }
+        const lessonId = activeLessonIdRef.current;
+        if (lessonId && isAuthenticated && !isPreviewMode) {
           offlineQueueStorage.enqueueProgress({
-            lessonId: activeLessonId,
+            lessonId,
             courseId,
+            lessonType: currentLessonTypeRef.current,
             lastPositionSeconds: Math.floor(currentTimeRef.current),
             durationSeconds: Math.floor(durationRef.current),
             isCompleted:
@@ -172,12 +323,31 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
       netSub();
       appSub.remove();
     };
-  }, [activeLessonId, courseId, flushOfflineQueue, isAuthenticated, isPreviewMode, player]);
+  }, [courseId, flushOfflineQueue, isAuthenticated, isPreviewMode, player]);
+
+  useEffect(() => {
+    return () => {
+      const lessonId = activeLessonIdRef.current;
+      if (lessonId && isAuthenticated && !isPreviewMode && currentTimeRef.current > 0) {
+        offlineQueueStorage.enqueueProgress({
+          lessonId,
+          courseId,
+          lessonType: currentLessonTypeRef.current,
+          lastPositionSeconds: Math.floor(currentTimeRef.current),
+          durationSeconds: Math.floor(durationRef.current),
+          isCompleted:
+            durationRef.current > 0 && currentTimeRef.current >= durationRef.current * 0.9,
+          clientTimestamp: new Date().toISOString(),
+        });
+      }
+    };
+  }, [courseId, isAuthenticated, isPreviewMode]);
 
   // Nạp khóa học + tiến độ + announcements
   useEffect(() => {
     let active = true;
     setLoadingCourse(true);
+    setCourseError(null);
 
     (async () => {
       try {
@@ -195,7 +365,7 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
         setAnnouncements(annList);
 
         const allLessons = courseData.chapters.flatMap((ch) => ch.lessons);
-        if (!activeLessonId) {
+        if (!activeLessonIdRef.current) {
           const target =
             (progData?.lastAccessedLessonId &&
               allLessons.find((l) => l.id === progData.lastAccessedLessonId)) ||
@@ -204,7 +374,9 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
         }
       } catch (err) {
         if (active) {
-          Alert.alert('Lỗi tải khóa học', extractErrorMessage(err));
+          const msg = extractErrorMessage(err, 'Không thể tải nội dung khóa học.');
+          setCourseError(msg);
+          Alert.alert('Lỗi tải khóa học', msg);
         }
       } finally {
         if (active) setLoadingCourse(false);
@@ -214,7 +386,7 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
     return () => {
       active = false;
     };
-  }, [courseId, isAuthenticated, isPreviewMode, activeLessonId]);
+  }, [courseId, isAuthenticated, isPreviewMode, courseRetryNonce]);
 
   const flatLessons = useMemo<LessonSummary[]>(
     () => (course ? course.chapters.flatMap((ch) => ch.lessons) : []),
@@ -229,6 +401,8 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
   const currentLesson =
     currentLessonIndex >= 0 ? flatLessons[currentLessonIndex] : flatLessons[0] ?? null;
 
+  currentLessonTypeRef.current = currentLesson?.type === 'reading' ? 'READING' : 'VIDEO';
+
   const completedSet = useMemo(
     () => new Set(progressDetail?.completedLessonIds ?? []),
     [progressDetail?.completedLessonIds],
@@ -241,9 +415,19 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
   const isDone = Boolean(currentLesson && completedSet.has(currentLesson.id));
 
   const markLessonCompleted = useCallback(
-    async (lessonId: string) => {
-      if (!isAuthenticated || isPreviewMode) return;
-      if (completedSentRef.current.has(lessonId)) return;
+    async (
+      lessonId: string,
+      notifyPreview = false,
+    ): Promise<{ completed: boolean; unlockedLessonId?: string }> => {
+      if (!isAuthenticated || isPreviewMode) {
+        if (notifyPreview) {
+          showToast('Đăng nhập và ghi danh khóa học để lưu tiến độ.');
+        }
+        return { completed: false };
+      }
+      if (completedSentRef.current.has(lessonId)) {
+        return { completed: true };
+      }
       completedSentRef.current.add(lessonId);
 
       try {
@@ -266,21 +450,23 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
             ? 'Chúc mừng! Bạn đã hoàn thành khóa học và nhận chứng chỉ!'
             : 'Đã hoàn thành bài học.',
         );
-      } catch (err) {
+        return { completed: true, unlockedLessonId: res.nextUnlockedLessonId };
+      } catch {
         completedSentRef.current.delete(lessonId);
         await offlineQueueStorage.enqueueProgress({
           lessonId,
           courseId,
-          lessonType: currentLesson?.type === 'reading' ? 'READING' : 'VIDEO',
+          lessonType: currentLessonTypeRef.current,
           lastPositionSeconds: Math.floor(currentTimeRef.current),
           durationSeconds: Math.floor(durationRef.current),
           isCompleted: true,
           clientTimestamp: new Date().toISOString(),
         });
         showToast('Mất kết nối — tiến độ hoàn thành đã lưu vào hàng đợi đồng bộ.');
+        return { completed: false };
       }
     },
-    [courseId, currentLesson?.type, isAuthenticated, isPreviewMode, showToast],
+    [courseId, isAuthenticated, isPreviewMode, showToast],
   );
 
   // Nạp playback-session + attachments + Q&A khi đổi bài học
@@ -289,6 +475,10 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
     let active = true;
 
     setStreamConflict(false);
+    setStreamUrl(undefined);
+    setVideoError(null);
+    setVideoBuffering(false);
+    setVideoLoading(currentLesson.type !== 'reading');
     setSessionId('');
     setShowResumeBanner(false);
     setResumeSeconds(0);
@@ -302,6 +492,8 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
     (async () => {
       // 1. Tải video / playback session
       let resolvedUrl = currentLesson.videoUrl;
+      let lastErrorMsg: string | null = null;
+      let accessDenied = false;
 
       if (!isPreviewMode && isAuthenticated && currentLesson.type !== 'reading') {
         try {
@@ -319,39 +511,51 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
           if (status === 409) {
             if (active) {
               setStreamConflict(true);
+              setVideoLoading(false);
               setIsPlaying(false);
             }
             return;
           }
+          if (status === 403) {
+            accessDenied = true;
+            resolvedUrl = undefined;
+          }
+          lastErrorMsg = extractErrorMessage(err);
         }
       }
 
-      if (!resolvedUrl && (isPreviewMode || currentLesson.isFreePreview)) {
+      if (!accessDenied && !resolvedUrl && (isPreviewMode || currentLesson.isFreePreview)) {
         try {
           const prevRes = await courseApi.getPreviewLesson(courseId, currentLesson.id);
           if (!active) return;
           if (prevRes.streamUrl) resolvedUrl = prevRes.streamUrl;
           if (prevRes.readingContent) setReadingContent(prevRes.readingContent);
           if (prevRes.durationSeconds) setDurationSeconds(prevRes.durationSeconds);
-        } catch {
-          // Tiếp tục fallback
+        } catch (err) {
+          lastErrorMsg = lastErrorMsg || extractErrorMessage(err);
         }
       }
 
-      try {
-        const detail = await courseApi.getLessonDetailOrVideo(courseId, currentLesson.id);
-        if (!active) return;
-        if (!resolvedUrl && detail.streamUrl) resolvedUrl = detail.streamUrl;
-        if (detail.attachments.length > 0) setAttachments(detail.attachments);
-        if (detail.readingContent) setReadingContent(detail.readingContent);
-        if (detail.description) setLessonDescription(detail.description);
-        if (detail.durationSeconds && !durationRef.current) setDurationSeconds(detail.durationSeconds);
-      } catch {
-        // Bỏ qua nếu đã có thông tin từ courseDetail
+      if (!accessDenied) {
+        try {
+          const detail = await courseApi.getLessonDetailOrVideo(courseId, currentLesson.id);
+          if (!active) return;
+          if (!resolvedUrl && detail.streamUrl) resolvedUrl = detail.streamUrl;
+          if (detail.attachments.length > 0) setAttachments(detail.attachments);
+          if (detail.readingContent) setReadingContent(detail.readingContent);
+          if (detail.description) setLessonDescription(detail.description);
+          if (detail.durationSeconds && !durationRef.current) setDurationSeconds(detail.durationSeconds);
+        } catch (err) {
+          lastErrorMsg = lastErrorMsg || extractErrorMessage(err);
+        }
       }
 
       if (active) {
         setStreamUrl(resolvedUrl);
+        setVideoLoading(false);
+        if (!resolvedUrl && currentLesson.type !== 'reading' && lastErrorMsg) {
+          setVideoError(lastErrorMsg);
+        }
       }
     })();
 
@@ -368,25 +572,56 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
     return () => {
       active = false;
     };
-  }, [currentLesson?.id, courseId, deviceId, isAuthenticated, isPreviewMode, currentUserId]);
+  }, [
+    currentLesson?.id,
+    courseId,
+    deviceId,
+    isAuthenticated,
+    isPreviewMode,
+    currentUserId,
+    videoRetryNonce,
+  ]);
 
   // Lắng nghe sự kiện từ expo-video player
   useEffect(() => {
+    const statusSub = player.addListener('statusChange', (payload) => {
+      if (payload.status === 'loading') {
+        setVideoBuffering(true);
+      } else if (payload.status === 'readyToPlay') {
+        setVideoBuffering(false);
+        setVideoError(null);
+        if (player.duration > 0 && player.duration !== durationRef.current) {
+          setDurationSeconds(player.duration);
+        }
+      } else if (payload.status === 'error') {
+        setVideoBuffering(false);
+        setIsPlaying(false);
+        setVideoError(
+          payload.error?.message || 'Không thể phát nguồn video này trên trình phát di động.',
+        );
+      } else {
+        setVideoBuffering(false);
+      }
+    });
     const playingSub = player.addListener('playingChange', (payload) => {
       setIsPlaying(payload.isPlaying);
     });
     const timeSub = player.addListener('timeUpdate', (payload) => {
+      if (!streamUrlRef.current || !currentLesson || activeLessonIdRef.current !== currentLesson.id) {
+        return;
+      }
       const pos = payload.currentTime ?? 0;
       const dur = player.duration || durationRef.current;
       setCurrentTime(pos);
       if (dur > 0 && dur !== durationRef.current) {
         setDurationSeconds(dur);
       }
-      if (dur > 0 && pos >= dur * 0.9 && currentLesson && !completedSentRef.current.has(currentLesson.id)) {
+      if (dur > 0 && pos >= dur * 0.9 && !completedSentRef.current.has(currentLesson.id)) {
         markLessonCompleted(currentLesson.id);
       }
     });
     return () => {
+      statusSub.remove();
       playingSub.remove();
       timeSub.remove();
     };
@@ -425,6 +660,13 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
             setStreamConflict(true);
             try {
               player.pause();
+            } catch {
+              // ignore
+            }
+            try {
+              youtubeWebViewRef.current?.injectJavaScript(
+                'window.__bzPause && window.__bzPause(); true;',
+              );
             } catch {
               // ignore
             }
@@ -525,11 +767,77 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
     }
   };
 
-  const goToLessonAt = (targetIdx: number) => {
+  const seekVideoTo = useCallback(
+    (seconds: number) => {
+      const targetSec = Math.max(0, Math.floor(seconds));
+      if (youtubeVideoId) {
+        try {
+          youtubeWebViewRef.current?.injectJavaScript(
+            `window.__bzSeekTo && window.__bzSeekTo(${targetSec}); true;`,
+          );
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      try {
+        player.currentTime = targetSec;
+        player.play();
+      } catch {
+        // ignore
+      }
+    },
+    [player, youtubeVideoId],
+  );
+
+  const handleYoutubeMessage = useCallback(
+    (event: WebViewMessageEvent) => {
+      try {
+        const data = JSON.parse(event.nativeEvent.data) as {
+          type?: string;
+          isPlaying?: boolean;
+          currentTime?: number;
+          duration?: number;
+          code?: number;
+        };
+        if (data.type === 'yt_ready' && data.duration && data.duration > 0) {
+          setDurationSeconds(data.duration);
+        } else if (data.type === 'yt_state') {
+          setIsPlaying(Boolean(data.isPlaying));
+          if (data.duration && data.duration > 0) {
+            setDurationSeconds(data.duration);
+          }
+        } else if (data.type === 'yt_error') {
+          setIsPlaying(false);
+          setVideoError(
+            `Không thể phát video YouTube trong trình phát nhúng (mã lỗi ${data.code ?? 'embed'}). Bạn có thể mở trực tiếp trên YouTube.`,
+          );
+        } else if (data.type === 'yt_time') {
+          if (!currentLesson || activeLessonIdRef.current !== currentLesson.id) return;
+          const pos = Number(data.currentTime ?? 0);
+          const dur = Number(data.duration || durationRef.current || 0);
+          setCurrentTime(pos);
+          if (dur > 0 && dur !== durationRef.current) {
+            setDurationSeconds(dur);
+          }
+          if (dur > 0 && pos >= dur * 0.9 && !completedSentRef.current.has(currentLesson.id)) {
+            markLessonCompleted(currentLesson.id);
+          }
+        }
+      } catch {
+        // Bỏ qua thông điệp không hợp lệ từ WebView
+      }
+    },
+    [currentLesson, markLessonCompleted],
+  );
+
+  const goToLessonAt = (targetIdx: number, newlyUnlockedLessonId?: string) => {
     const target = flatLessons[targetIdx];
     if (!target) return;
     if (
+      targetIdx !== 0 &&
       progressDetail?.isSequential &&
+      target.id !== newlyUnlockedLessonId &&
       !unlockedSet.has(target.id) &&
       !completedSet.has(target.id) &&
       !target.isFreePreview
@@ -574,9 +882,19 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
         />
         <EmptyState
           icon="courses"
-          title="Chưa có nội dung bài học"
-          description="Khoá học này chưa có bài giảng khả dụng."
+          title={courseError ? 'Không thể tải khóa học' : 'Chưa có nội dung bài học'}
+          description={courseError || 'Khoá học này chưa có bài giảng khả dụng.'}
         />
+        {courseError ? (
+          <View style={{ paddingHorizontal: 24 }}>
+            <AppButton
+              title="Thử lại"
+              variant="primary"
+              block
+              onPress={() => setCourseRetryNonce((n) => n + 1)}
+            />
+          </View>
+        ) : null}
       </View>
     );
   }
@@ -591,7 +909,7 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
         onLeftPress={() => navigation.goBack()}
         rightElement={
           <Pressable
-            onPress={() => markLessonCompleted(currentLesson.id)}
+            onPress={() => markLessonCompleted(currentLesson.id, true)}
             accessibilityLabel="Đánh dấu đã học"
             style={[styles.markDoneBtn, isDone && styles.markDoneBtnActive]}
           >
@@ -612,8 +930,7 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
         </View>
       ) : null}
 
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        {/* Video / Reading Stage */}
+      {currentLesson.type !== 'reading' ? (
         <View style={styles.videoStage}>
           {streamConflict ? (
             <View style={styles.readingBox}>
@@ -623,62 +940,142 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
                 description="Mỗi tài khoản chỉ được xem video trên 1 thiết bị tại một thời điểm (409 Conflict)."
               />
             </View>
-          ) : currentLesson.type === 'reading' ? (
-            <View style={styles.readingBox}>
-              <Text style={styles.readingContentText}>
-                {readingContent || lessonDescription || 'Nội dung bài đọc đang được cập nhật.'}
-              </Text>
+          ) : videoLoading ? (
+            <View style={styles.videoOverlayState}>
+              <ActivityIndicator size="large" color={COLORS.red500} />
+              <Text style={styles.videoStateTitle}>Đang tải bài giảng video…</Text>
             </View>
-          ) : youtubeEmbedUrl ? (
-            <WebView
-              source={{
-                uri: youtubeEmbedUrl,
-                headers: {
-                  Referer: 'https://com.brainzone.lms',
-                },
-              }}
-              style={styles.videoPlayer}
-              allowsFullscreenVideo
-              allowsInlineMediaPlayback
-              mediaPlaybackRequiresUserAction={false}
-              domStorageEnabled
-              javaScriptEnabled
-              originWhitelist={['*']}
-            />
-          ) : nativeVideoSource ? (
-            <VideoView
-              player={player}
-              style={styles.videoPlayer}
-              nativeControls
-              contentFit="contain"
-              allowsFullscreen
-            />
-          ) : (
-            <CourseThumb
-              topic={course.topic}
-              imageUrl={course.thumbnailUrl}
-              width="100%"
-              height={220}
-              borderRadius={0}
-            >
-              <View style={styles.videoMetaRow}>
-                <Text style={styles.videoTimeText}>
-                  {formatDurationSeconds(currentTime)} /{' '}
-                  {durationSeconds > 0
-                    ? formatDurationSeconds(durationSeconds)
-                    : currentLesson.durationLabel}
-                </Text>
+          ) : videoError ? (
+            <View style={styles.videoOverlayState}>
+              <AppIcon name="info" size={26} color={COLORS.red500} />
+              <Text style={styles.videoStateTitle}>Không thể phát video</Text>
+              <Text style={styles.videoStateDesc}>{videoError}</Text>
+              <View style={styles.videoStateActions}>
+                <AppButton
+                  title="Thử lại"
+                  size="sm"
+                  variant="primary"
+                  onPress={() => {
+                    setVideoError(null);
+                    setVideoRetryNonce((n) => n + 1);
+                  }}
+                />
+                {streamUrl ? (
+                  <AppButton
+                    title="Mở trên YouTube"
+                    size="sm"
+                    variant="outlineInk"
+                    onPress={() =>
+                      Linking.openURL(streamUrl).catch(() =>
+                        showToast('Không thể mở đường dẫn video.'),
+                      )
+                    }
+                  />
+                ) : null}
               </View>
-              <View style={styles.videoProgressWrap}>
-                <ProgressBar
-                  percent={progressPercent}
-                  height={4}
-                  trackColor="rgba(255,255,255,0.25)"
+            </View>
+          ) : youtubeEmbedHtml ? (
+            <View style={styles.youtubeWrap}>
+              <View style={styles.youtubePlayerBox}>
+                <WebView
+                  ref={youtubeWebViewRef}
+                  key={`${youtubeVideoId}-${videoRetryNonce}`}
+                  source={{
+                    html: youtubeEmbedHtml,
+                    baseUrl: YOUTUBE_EMBED_ORIGIN,
+                  }}
+                  containerStyle={styles.youtubeWebViewContainer}
+                  style={styles.youtubeWebView}
+                  allowsFullscreenVideo
+                  allowsInlineMediaPlayback
+                  mediaPlaybackRequiresUserAction={false}
+                  domStorageEnabled
+                  javaScriptEnabled
+                  thirdPartyCookiesEnabled
+                  mixedContentMode="compatibility"
+                  allowsProtectedMedia
+                  setSupportMultipleWindows={false}
+                  webviewDebuggingEnabled={__DEV__}
+                  originWhitelist={['*']}
+                  onMessage={handleYoutubeMessage}
+                  onRenderProcessGone={() => {
+                    setIsPlaying(false);
+                    setVideoError(
+                      'Trình phát WebView bị gián đoạn trên thiết bị này. Vui lòng thử lại hoặc mở trên YouTube.',
+                    );
+                  }}
+                  onError={() =>
+                    setVideoError('Không thể tải trình phát YouTube trong ứng dụng.')
+                  }
+                  onHttpError={(e) => {
+                    if (e.nativeEvent.statusCode >= 400) {
+                      setVideoError(
+                        `Trình phát YouTube trả về lỗi HTTP ${e.nativeEvent.statusCode}.`,
+                      );
+                    }
+                  }}
                 />
               </View>
-            </CourseThumb>
+              {streamUrl ? (
+                <View style={styles.youtubeFallbackBar}>
+                  <Text style={styles.youtubeFallbackText} numberOfLines={1}>
+                    Video phát từ YouTube
+                  </Text>
+                  <Pressable
+                    onPress={() =>
+                      Linking.openURL(streamUrl).catch(() =>
+                        showToast('Không thể mở liên kết YouTube.'),
+                      )
+                    }
+                    hitSlop={8}
+                  >
+                    <Text style={styles.youtubeFallbackLink}>Mở trên YouTube ↗</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          ) : nativeVideoSource ? (
+            <View style={{ position: 'relative' }}>
+              <VideoView
+                key={streamUrl}
+                player={player}
+                style={styles.videoPlayer}
+                nativeControls
+                contentFit="contain"
+                allowsFullscreen
+              />
+              {videoBuffering ? (
+                <View style={styles.videoBufferingOverlay} pointerEvents="none">
+                  <ActivityIndicator size="large" color={COLORS.white} />
+                </View>
+              ) : null}
+            </View>
+          ) : (
+            <View style={styles.videoOverlayState}>
+              <AppIcon name="play" size={26} color={COLORS.ink300} />
+              <Text style={styles.videoStateTitle}>Chưa có nguồn video cho bài học này</Text>
+              <Text style={styles.videoStateDesc}>
+                Vui lòng kiểm tra kết nối máy chủ hoặc thử tải lại.
+              </Text>
+              <AppButton
+                title="Tải lại video"
+                size="sm"
+                variant="primary"
+                onPress={() => setVideoRetryNonce((n) => n + 1)}
+              />
+            </View>
           )}
         </View>
+      ) : null}
+
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        {currentLesson.type === 'reading' ? (
+          <View style={styles.readingBox}>
+            <Text style={styles.readingContentText}>
+              {readingContent || lessonDescription || 'Nội dung bài đọc đang được cập nhật.'}
+            </Text>
+          </View>
+        ) : null}
 
         {showResumeBanner && resumeSeconds > 0 ? (
           <View style={styles.resumeBanner}>
@@ -690,12 +1087,7 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
               size="sm"
               variant="primary"
               onPress={() => {
-                try {
-                  player.currentTime = resumeSeconds;
-                  player.play();
-                } catch {
-                  // ignore
-                }
+                seekVideoTo(resumeSeconds);
                 setShowResumeBanner(false);
               }}
             />
@@ -752,7 +1144,9 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
                     variant="outline"
                     onPress={() => {
                       if (att.downloadUrl) {
-                        Linking.openURL(att.downloadUrl);
+                        Linking.openURL(att.downloadUrl).catch(() =>
+                          showToast('Không thể mở tệp tài liệu này.'),
+                        );
                       } else {
                         showToast('Không có đường dẫn tải tệp.');
                       }
@@ -812,11 +1206,7 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
                         <Pressable
                           onPress={() => {
                             if (thread.videoTimestampSeconds != null) {
-                              try {
-                                player.currentTime = thread.videoTimestampSeconds;
-                              } catch {
-                                // ignore
-                              }
+                              seekVideoTo(thread.videoTimestampSeconds);
                             }
                           }}
                           style={styles.qaTimestampBadge}
@@ -939,9 +1329,12 @@ export const LearningScreen: React.FC<Props> = ({ navigation, route }) => {
           title={nextLesson ? 'Bài tiếp' : 'Hoàn tất'}
           variant="primary"
           onPress={async () => {
-            await markLessonCompleted(currentLesson.id);
+            const outcome = await markLessonCompleted(currentLesson.id);
             if (nextLesson) {
-              goToLessonAt(currentLessonIndex + 1);
+              goToLessonAt(
+                currentLessonIndex + 1,
+                outcome.unlockedLessonId ?? (outcome.completed ? nextLesson.id : undefined),
+              );
             } else {
               navigation.navigate('StudentTabs', { screen: 'DashboardTab' });
             }

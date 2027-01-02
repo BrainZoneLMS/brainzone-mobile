@@ -140,6 +140,8 @@ export const styles = StyleSheet.create({
   overviewMetaRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
     paddingVertical: 6,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.line200,
@@ -152,6 +154,8 @@ export const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: COLORS.ink900,
+    flexShrink: 1,
+    textAlign: 'right',
   },
   reviewCard: {
     padding: SPACING.base,

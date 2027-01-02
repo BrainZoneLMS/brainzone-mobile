@@ -1,5 +1,5 @@
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNotifications } from '../../context/NotificationContext';
 import { useToast } from '../../context/ToastContext';
@@ -43,26 +43,28 @@ export const NotificationPopoverModal: React.FC<NotificationPopoverModalProps> =
           {unreadItems.length === 0 ? (
             <Text style={styles.emptyText}>Không có thông báo chưa đọc.</Text>
           ) : (
-            unreadItems.map((item) => (
-              <Pressable
-                key={item.id}
-                onPress={() => markAsRead(item.id)}
-                style={styles.item}
-              >
-                <View style={styles.dot} />
-                <View style={styles.itemBody}>
-                  <Text style={styles.itemMsg}>{item.message}</Text>
-                  <Text style={styles.itemTime}>{item.timeLabel}</Text>
-                </View>
+            <ScrollView style={styles.listScroll} showsVerticalScrollIndicator={false}>
+              {unreadItems.map((item) => (
                 <Pressable
-                  onPress={() => dismissNotification(item.id)}
-                  hitSlop={6}
-                  style={styles.itemClose}
+                  key={item.id}
+                  onPress={() => markAsRead(item.id)}
+                  style={styles.item}
                 >
-                  <AppIcon name="close" size={12} color={COLORS.ink500} />
+                  <View style={styles.dot} />
+                  <View style={styles.itemBody}>
+                    <Text style={styles.itemMsg}>{item.message}</Text>
+                    <Text style={styles.itemTime}>{item.timeLabel}</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => dismissNotification(item.id)}
+                    hitSlop={6}
+                    style={styles.itemClose}
+                  >
+                    <AppIcon name="close" size={12} color={COLORS.ink500} />
+                  </Pressable>
                 </Pressable>
-              </Pressable>
-            ))
+              ))}
+            </ScrollView>
           )}
 
           <Pressable
@@ -163,6 +165,9 @@ const styles = StyleSheet.create({
     color: COLORS.ink500,
     fontSize: 12,
     textAlign: 'center',
+  },
+  listScroll: {
+    maxHeight: 300,
   },
   footer: {
     borderTopWidth: 1,

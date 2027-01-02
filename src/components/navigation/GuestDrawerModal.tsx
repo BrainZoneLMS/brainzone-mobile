@@ -22,11 +22,14 @@ export type DrawerRouteTarget =
   | 'Dashboard'
   | 'Progress'
   | 'Certificates'
+  | 'Settings'
   | 'QuizList'
   | 'Notifications'
   | 'UseCases'
   | 'AuthLogin'
-  | 'AuthRegister';
+  | 'AuthRegister'
+  | 'AuthForgot'
+  | 'Logout';
 
 interface GuestDrawerModalProps {
   visible: boolean;
@@ -122,6 +125,11 @@ export const GuestDrawerModal: React.FC<GuestDrawerModalProps> = ({
                 label="Chứng chỉ của tôi"
                 onPress={() => navigateAndClose(isAuthenticated ? 'Certificates' : 'AuthLogin')}
               />
+              <DrawerRow
+                icon="settings"
+                label="Cài đặt & Hồ sơ"
+                onPress={() => navigateAndClose(isAuthenticated ? 'Settings' : 'AuthLogin')}
+              />
             </View>
 
             <Text style={styles.sectionLabel}>KHÁM PHÁ THÊM</Text>
@@ -137,6 +145,13 @@ export const GuestDrawerModal: React.FC<GuestDrawerModalProps> = ({
                 badge={unreadCount > 0 ? String(unreadCount) : undefined}
                 onPress={() => navigateAndClose(isAuthenticated ? 'Notifications' : 'AuthLogin')}
               />
+              {!isAuthenticated ? (
+                <DrawerRow
+                  icon="key"
+                  label="Quên mật khẩu"
+                  onPress={() => navigateAndClose('AuthForgot')}
+                />
+              ) : null}
               <DrawerRow
                 icon="schema"
                 label="Sơ đồ chức năng"
@@ -167,6 +182,13 @@ export const GuestDrawerModal: React.FC<GuestDrawerModalProps> = ({
                 variant="primary"
                 block
                 onPress={() => navigateAndClose('Dashboard')}
+              />
+              <AppButton
+                title="Đăng xuất"
+                variant="outline"
+                block
+                leftIcon={<AppIcon name="logout" size={16} color={COLORS.red500} />}
+                onPress={() => navigateAndClose('Logout')}
               />
             </View>
           )}

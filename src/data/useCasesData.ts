@@ -74,6 +74,7 @@ export const GUEST_USE_CASES: UseCaseItem[] = [
       'Gửi yêu cầu quên mật khẩu qua Email, nhận mã xác thực/liên kết đặt lại mật khẩu an toàn.',
     screenLabel: 'AuthScreen · Quên mật khẩu',
     targetRoute: 'Auth',
+    targetParams: { initialTab: 'login', initialSubView: 'forgot' },
   },
 ];
 

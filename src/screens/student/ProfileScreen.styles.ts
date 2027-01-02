@@ -2,6 +2,22 @@ import { StyleSheet } from 'react-native';
 import { COLORS, RADIUS, SPACING } from '../../theme/tokens';
 
 export const styles = StyleSheet.create({
+  topLogoutBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  forgotLinkRow: {
+    alignItems: 'flex-end',
+    marginBottom: 14,
+  },
+  forgotLinkText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.red500,
+  },
   profileHeroCard: {
     alignItems: 'center',
     padding: SPACING.base,
@@ -49,6 +65,7 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    gap: 10,
     paddingVertical: 9,
   },
   purchaseRowBorder: {

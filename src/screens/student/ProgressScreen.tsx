@@ -154,7 +154,7 @@ export const ProgressScreen: React.FC = () => {
             ) : (
               quizHistory.map((attempt, idx) => (
                 <View
-                  key={attempt.id}
+                  key={`${attempt.quizId}-${attempt.id}-${idx}`}
                   style={[
                     styles.historyRow,
                     idx === quizHistory.length - 1 && styles.historyRowLast,

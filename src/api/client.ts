@@ -23,6 +23,7 @@ const PUBLIC_AUTH_PATHS = [
   '/auth/reset-password',
   '/auth/resend-otp',
   '/auth/refresh-token',
+  '/auth/logout',
 ];
 
 let isRefreshing = false;
@@ -205,6 +206,7 @@ apiClient.interceptors.response.use(
     }
 
     if (isRefreshing) {
+      originalRequest._retry = true;
       return new Promise<string>((resolve, reject) => {
         failedQueue.push({ resolve, reject });
       }).then((newToken) => {

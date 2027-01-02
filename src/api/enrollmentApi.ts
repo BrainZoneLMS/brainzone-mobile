@@ -111,12 +111,23 @@ export const enrollmentApi = {
     );
     const raw = unwrapApiData<AnyRecord>(res);
     const data = raw?.sessionId ? raw : raw?.data && typeof raw.data === 'object' ? raw.data : raw;
-    const rawUrl = data?.playbackUrl || data?.streamUrl || data?.videoUrl || '';
+    const rawUrl =
+      data?.playbackUrl ||
+      data?.streamUrl ||
+      data?.streamingUrl ||
+      data?.videoUrl ||
+      data?.youtubeUrl ||
+      data?.hlsUrl ||
+      data?.presignedUrl ||
+      data?.signedUrl ||
+      data?.url ||
+      data?.videoObjectKey ||
+      '';
 
     return {
       sessionId: String(data?.sessionId || ''),
       lessonId: data?.lessonId ? String(data.lessonId) : lessonId,
-      streamUrl: resolveMediaUrl(rawUrl) || String(rawUrl),
+      streamUrl: resolveMediaUrl(rawUrl, 'media') || String(rawUrl),
       videoSourceType: data?.videoSourceType ? String(data.videoSourceType) : undefined,
       lastPositionSeconds: Number(data?.lastStopPosition ?? data?.lastPositionSeconds ?? 0),
       durationSeconds: data?.durationSeconds != null ? Number(data.durationSeconds) : undefined,

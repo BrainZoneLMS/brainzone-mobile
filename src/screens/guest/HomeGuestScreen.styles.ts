@@ -79,13 +79,12 @@ export const styles = StyleSheet.create({
   },
   statStrip: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 10,
     paddingHorizontal: SPACING.base,
     marginTop: -18,
   },
   statCell: {
-    width: '48.4%',
+    flex: 1,
     backgroundColor: COLORS.white,
     borderRadius: RADIUS.md,
     borderWidth: 1,
@@ -109,10 +108,10 @@ export const styles = StyleSheet.create({
   catGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 8,
   },
   catItem: {
-    width: '31.3%',
+    width: '31%',
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.line200,

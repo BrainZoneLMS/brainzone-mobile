@@ -71,7 +71,7 @@ export const LessonPreviewSheet: React.FC<LessonPreviewSheetProps> = ({
           </Pressable>
 
           <Tag label={lesson.isFreePreview ? 'Học thử miễn phí' : 'Nội dung bài học'} variant="green" />
-          <Text style={styles.title}>{lesson.title}</Text>
+          <Text testID="lesson-preview-title" style={styles.title}>{lesson.title}</Text>
           <Text style={styles.meta}>
             Thời lượng {lesson.durationLabel} {hasStreamUrl ? '· Sẵn sàng phát video' : ''}
           </Text>
